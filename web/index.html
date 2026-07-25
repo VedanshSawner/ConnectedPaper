@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ConnectedPaper GraphRAG Search</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- vis-network library -->
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <link rel="stylesheet" href="index.css">
+</head>
+<body>
+    <!-- Background glow shapes -->
+    <div class="glow-sphere sphere-1"></div>
+    <div class="glow-sphere sphere-2"></div>
+
+    <div class="app-container">
+        <!-- Top Navigation -->
+        <header class="app-header">
+            <div class="logo">
+                <span class="logo-icon">🔮</span>
+                <h1>Connected<span class="gradient-text">Paper</span></h1>
+                <span class="badge-tag">GraphRAG v2.0</span>
+            </div>
+            <div class="header-actions">
+                <div class="theme-toggle" id="theme-btn" title="Toggle Light/Dark Theme">🌓</div>
+            </div>
+        </header>
+
+        <!-- Main Search View (Large Center Search initially) -->
+        <main class="main-content" id="main-layout">
+            <section class="hero-section" id="hero-sec">
+                <h2 class="hero-title">Explore Scientific Literature with <span class="gradient-text">Graph-Augmented RAG</span></h2>
+                <p class="hero-subtitle">Instantly query 9,200+ AI, computer vision, and graphics papers. Traverse citation paths and explore semantic neighborhoods.</p>
+                
+                <div class="search-wrapper">
+                    <div class="search-bar-container">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="search-input" placeholder="Type a research topic or paper title..." autocomplete="off">
+                        <button id="search-btn" class="btn btn-primary">Search</button>
+                    </div>
+                    <!-- Auto-complete Suggestions Dropdown -->
+                    <div class="suggestions-dropdown" id="suggestions-box"></div>
+                </div>
+
+                <div class="popular-queries">
+                    <span>Try searching:</span>
+                    <button class="query-pill" onclick="runPreset('3D point cloud generation using diffusion')">3D point cloud diffusion</button>
+                    <button class="query-pill" onclick="runPreset('All you need is Attention')">Transformer Attention</button>
+                    <button class="query-pill" onclick="runPreset('NeRF neural radiance fields')">NeRF Fields</button>
+                </div>
+            </section>
+
+            <!-- Results Panel (hidden initially, shown on search) -->
+            <section class="results-section hidden" id="results-sec">
+                <!-- Sidebar Results List -->
+                <div class="sidebar-results">
+                    <div class="results-header">
+                        <h3>Search Results (<span id="results-count">0</span>)</h3>
+                        <button class="btn btn-secondary btn-sm" onclick="resetToHome()">✕ Reset</button>
+                    </div>
+                    <div class="papers-list" id="papers-container">
+                        <!-- Paper cards go here -->
+                    </div>
+                </div>
+
+                <!-- Interactive Network Visualizer -->
+                <div class="network-container">
+                    <div class="network-header">
+                        <div class="network-title">
+                            <h3>Citation Graph Network</h3>
+                            <span class="network-subtitle">Node size represents citations. Darker lines represent citations paths.</span>
+                        </div>
+                        <div class="graph-legend">
+                            <span class="legend-item"><span class="legend-dot color-seed"></span> Seed Entry</span>
+                            <span class="legend-item"><span class="legend-dot color-graph"></span> Graph Extension</span>
+                        </div>
+                    </div>
+                    <div id="network-canvas">
+                        <div class="canvas-placeholder">
+                            <div class="spinner"></div>
+                            <p>Loading citation network...</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Paper Details Modal -->
+    <div class="modal" id="paper-modal">
+        <div class="modal-backdrop" onclick="closeModal()"></div>
+        <div class="modal-content glass">
+            <button class="modal-close" onclick="closeModal()">✕</button>
+            <div id="modal-body">
+                <!-- Dynamic Modal Content -->
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
