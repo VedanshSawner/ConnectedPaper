@@ -3,6 +3,7 @@ let networkInstance = null;
 let currentTheme = 'dark';
 let activeNodeId = null;
 let currentSearchData = null;
+let currentMode = 'search'; // 'search' | 'global'
 
 // DOM Elements
 const searchInput = document.getElementById('search-input');
@@ -15,6 +16,16 @@ const resultsCount = document.getElementById('results-count');
 const themeBtn = document.getElementById('theme-btn');
 const paperModal = document.getElementById('paper-modal');
 const modalBody = document.getElementById('modal-body');
+
+// Mode toggle + global search + ask-about-results elements
+const modeSearchBtn = document.getElementById('mode-search-btn');
+const modeGlobalBtn = document.getElementById('mode-global-btn');
+const globalSec = document.getElementById('global-sec');
+const globalQuestionEcho = document.getElementById('global-question-echo');
+const globalAnswerBox = document.getElementById('global-answer-box');
+const askInput = document.getElementById('ask-input');
+const askBtn = document.getElementById('ask-btn');
+const askAnswer = document.getElementById('ask-answer');
 
 // 1. Theme Toggle Configuration
 themeBtn.addEventListener('click', () => {
@@ -99,20 +110,23 @@ function renderSuggestions(list, query) {
 // 3. Search Operations
 searchBtn.addEventListener('click', () => {
     const q = searchInput.value.trim();
-    if (q) runSearch(q);
+    if (!q) return;
+    if (currentMode === 'search') runSearch(q);
+    else runGlobalSearch(q);
 });
 
 searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
         const q = searchInput.value.trim();
-        if (q) {
-            suggestionsBox.style.display = 'none';
-            runSearch(q);
-        }
+        if (!q) return;
+        suggestionsBox.style.display = 'none';
+        if (currentMode === 'search') runSearch(q);
+        else runGlobalSearch(q);
     }
 });
 
 function runPreset(query) {
+    setMode('search');
     searchInput.value = query;
     runSearch(query);
 }
@@ -120,10 +134,17 @@ function runPreset(query) {
 async function runSearch(query) {
     // Show Loading
     heroSec.classList.add('hidden');
+    globalSec.classList.add('hidden');
     resultsSec.classList.remove('results-section'); // refresh layout
     resultsSec.classList.remove('hidden');
     resultsSec.classList.add('results-section');
-    
+
+    // A new result set makes any previous "ask about these results" answer
+    // stale — it was scored against a different set of papers.
+    askAnswer.classList.add('hidden');
+    askAnswer.innerHTML = '';
+    askInput.value = '';
+
     // Clear old data
     papersContainer.innerHTML = '<div class="canvas-placeholder"><div class="spinner"></div><p>Querying GraphRAG Engine...</p></div>';
     document.getElementById('network-canvas').innerHTML = `
@@ -149,8 +170,13 @@ async function runSearch(query) {
 function resetToHome() {
     resultsSec.classList.add('hidden');
     resultsSec.classList.remove('results-section');
+    globalSec.classList.add('hidden');
     heroSec.classList.remove('hidden');
     searchInput.value = '';
+    askInput.value = '';
+    askAnswer.classList.add('hidden');
+    askAnswer.innerHTML = '';
+    setMode('search');
 }
 
 // Render papers list and network graph
@@ -364,4 +390,96 @@ function showPaperDetails(nodeId) {
 
 function closeModal() {
     paperModal.style.display = 'none';
+}
+
+// 5. Query Mode Toggle (local search vs. corpus-wide global search)
+function setMode(mode) {
+    currentMode = mode;
+    modeSearchBtn.classList.toggle('active', mode === 'search');
+    modeGlobalBtn.classList.toggle('active', mode === 'global');
+
+    if (mode === 'search') {
+        searchInput.placeholder = 'Type a research topic or paper title...';
+        searchBtn.textContent = 'Search';
+    } else {
+        searchInput.placeholder = 'e.g. what are the major research themes here?';
+        searchBtn.textContent = 'Ask';
+        suggestionsBox.style.display = 'none'; // autocomplete is paper-title matching, not relevant in global mode
+    }
+}
+
+modeSearchBtn.addEventListener('click', () => setMode('search'));
+modeGlobalBtn.addEventListener('click', () => setMode('global'));
+
+// 6. Corpus-wide Global Search (map-reduce over community_summaries.json,
+// see /api/global-search in server.py). This reads pre-built summaries of
+// the WHOLE corpus, not individual papers — it can take significantly
+// longer than local search (multiple sequential LLM calls on a local
+// model), so the loading state says so rather than reusing the fast
+// "Querying GraphRAG Engine..." copy from local search.
+async function runGlobalSearch(query) {
+    heroSec.classList.add('hidden');
+    resultsSec.classList.add('hidden');
+    resultsSec.classList.remove('results-section');
+    globalSec.classList.remove('global-section');
+    globalSec.classList.remove('hidden');
+    globalSec.classList.add('global-section');
+
+    globalQuestionEcho.textContent = query;
+    globalAnswerBox.className = 'global-answer-box loading';
+    globalAnswerBox.innerHTML = '<div class="spinner"></div><p>Reading community summaries across the corpus — this can take a minute...</p>';
+
+    try {
+        const res = await fetch(`/api/global-search?q=${encodeURIComponent(query)}`);
+        const data = await res.json();
+
+        if (!res.ok) {
+            throw new Error(data.error || `Request failed (status ${res.status}).`);
+        }
+
+        globalAnswerBox.className = 'global-answer-box';
+        globalAnswerBox.textContent = data.answer;
+    } catch (err) {
+        console.error("Global search failure: ", err);
+        globalAnswerBox.className = 'global-answer-box';
+        globalAnswerBox.innerHTML = `<p style="color: #ff7675;">Error running global search: ${err.message}</p>`;
+    }
+}
+
+// 7. Ask About These Results (subgraph search over just the current result
+// set, via /api/graph-query — no community_hierarchy.json dependency, maps
+// directly over these papers' title+abstract). Scoped to whatever
+// currentSearchData holds, so it always answers about the results the user
+// is currently looking at, not the whole corpus.
+askBtn.addEventListener('click', runAskAboutResults);
+askInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runAskAboutResults();
+});
+
+async function runAskAboutResults() {
+    const question = askInput.value.trim();
+    if (!question || !currentSearchData || !currentSearchData.papers.length) return;
+
+    const ids = currentSearchData.papers.map(p => p.paperId).join(',');
+
+    askAnswer.className = 'ask-answer loading';
+    askAnswer.classList.remove('hidden');
+    askAnswer.innerHTML = `<div class="spinner"></div><span>Reading these ${currentSearchData.papers.length} papers...</span>`;
+
+    try {
+        const url = `/api/graph-query?q=${encodeURIComponent(question)}&ids=${encodeURIComponent(ids)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!res.ok) {
+            throw new Error(data.error || `Request failed (status ${res.status}).`);
+        }
+
+        askAnswer.className = 'ask-answer';
+        askAnswer.textContent = data.answer;
+    } catch (err) {
+        console.error("Graph query failure: ", err);
+        askAnswer.className = 'ask-answer';
+        askAnswer.innerHTML = `<p style="color: #ff7675;">Error: ${err.message}</p>`;
+    }
 }

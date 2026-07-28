@@ -35,7 +35,12 @@
             <section class="hero-section" id="hero-sec">
                 <h2 class="hero-title">Explore Scientific Literature with <span class="gradient-text">Graph-Augmented RAG</span></h2>
                 <p class="hero-subtitle">Instantly query 9,200+ AI, computer vision, and graphics papers. Traverse citation paths and explore semantic neighborhoods.</p>
-                
+
+                <div class="mode-toggle" id="mode-toggle">
+                    <button class="mode-btn active" id="mode-search-btn" data-mode="search">Search papers</button>
+                    <button class="mode-btn" id="mode-global-btn" data-mode="global">Ask about all papers</button>
+                </div>
+
                 <div class="search-wrapper">
                     <div class="search-bar-container">
                         <span class="search-icon">🔍</span>
@@ -65,6 +70,14 @@
                     <div class="papers-list" id="papers-container">
                         <!-- Paper cards go here -->
                     </div>
+
+                    <div class="ask-panel" id="ask-panel">
+                        <div class="ask-answer hidden" id="ask-answer"></div>
+                        <div class="ask-bar">
+                            <input type="text" id="ask-input" placeholder="Ask about these results...">
+                            <button id="ask-btn" class="btn btn-primary btn-sm">Ask</button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Interactive Network Visualizer -->
@@ -85,6 +98,18 @@
                             <p>Loading citation network...</p>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <!-- Global (corpus-wide) Answer Panel (hidden initially, shown on global search) -->
+            <section class="global-section hidden" id="global-sec">
+                <div class="results-header">
+                    <h3>Corpus-wide answer</h3>
+                    <button class="btn btn-secondary btn-sm" onclick="resetToHome()">✕ Reset</button>
+                </div>
+                <div class="global-body">
+                    <p class="global-question" id="global-question-echo"></p>
+                    <div class="global-answer-box" id="global-answer-box"></div>
                 </div>
             </section>
         </main>

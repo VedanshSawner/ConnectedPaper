@@ -1,95 +1,51 @@
+![ConnectedPaper GraphRAG banner](./data/banner.png)
+
 # 🔬 ConnectedPaper GraphRAG: AI/CV Scientific Literature Engine
 
 > A hybrid **GraphRAG** (Graph-augmented Retrieval Augmented Generation) research assistant and visual discovery engine built over a real citation network of 9,207 AI, Computer Vision, and Graphics papers.
-
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2B%20CUDA-ee4c2c.svg)](https://pytorch.org/)
-[![iGraph](https://img.shields.io/badge/iGraph-1.0.0-orange.svg)](https://igraph.org/)
-[![SPECTER](https://img.shields.io/badge/Embeddings-allenai%2Fspecter-green.svg)](https://huggingface.co/allenai/specter)
-[![License](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
 
 ---
 
 ## 💡 Overview & Core Thesis
 
-Traditional vector search RAG systems struggle with academic literature because semantic embeddings alone miss **citation topology**, **bibliographic lineage**, and **research influence**.
+Traditional vector-search RAG systems struggle with academic literature because semantic embeddings alone miss **citation topology**, **bibliographic lineage**, and **research influence**.
 
-**ConnectedPaper GraphRAG** unifies **SPECTER scientific embeddings** with **graph topology (iGraph citation network + Leiden community partitioning)** to deliver structured, context-aware literature retrieval and interactive visual exploration.
-
-### Why GraphRAG over Plain Vector RAG?
-- **Vector RAG**: Finds papers that *sound* topically similar, but misses foundational/pivotal paper connections.
-- **GraphRAG**: Combines semantic cosine similarity with 1-hop graph expansion, citations, recency, and community detection to reveal research lineage, cluster themes, and surface highly relevant papers.
+**ConnectedPaper GraphRAG** combines **SPECTER scientific embeddings** with **graph topology** (an iGraph citation network plus recursive Leiden community partitioning) to deliver structured, context-aware literature retrieval, LLM-assisted corpus sensemaking, and interactive visual exploration.
 
 ---
 
 ## ✨ Key Features
 
-- **🚀 Dual Retrieval Engine**: Combines CUDA-accelerated SPECTER vector search with graph traversal.
-- **🌐 Interactive Web Visualizer**: Dynamic Vis.js network graph displaying citation connections, community colors, and node citation scaling.
-- **⚡ Real-Time Character Autocomplete**: Instant search suggestions across titles, authors, and venues with zero latency.
-- **🔍 1-Hop Citation Expansion**: Automatically expands top semantic entry points along real citation edges.
-- **🧬 Leiden Community Detection**: Automatically partitions the paper corpus into fine-grained thematic clusters.
-- **📊 Composite Scoring Algorithm**: Blends semantic similarity, log-scaled citation impact, and publication recency.
-- **🔗 Bibliographic Coupling**: Pre-computes Jaccard reference overlap across non-hub papers for deep relatedness analysis.
-
----
-
-## 🏗️ System Architecture
-
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                      OFFLINE INDEXING (build_metadata.py)              │
-├──────────────────────────┬──────────────────────────┬──────────────────┤
-│ Metadata Storage         │ Vector Index             │ Pre-computed Graph│
-│ (papers_database.json)   │ (specter_embeddings.npy) │ (graph.pkl)      │
-│ (emb_ids.json)           │                          │ (coupling_index) │
-│                          │                          │ (communities)    │
-└────────────┬─────────────┴────────────┬─────────────┴────────┬─────────┘
-             │                          │                      │
-             ▼                          ▼                      ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                      ARTIFACT LOADER (loader.py)                       │
-└────────────────────────────────────────────────────────────────────────┘
-                                        │
-                                        ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                      GRAPH RAG ENGINE & SEARCH SERVER                  │
-│                      (engine_visualizer.py / server.py)                │
-├────────────────────────────────────────────────────────────────────────┤
-│ • NumPy/CUDA Cosine Vector Similarity (SPECTER Embeddings)             │
-│ • iGraph Adjacency List Hops (Structural Citation Expansion)           │
-│ • Composite Ranking: Score = α·Sim + β·log(1+Citations) + γ·Recency    │
-│ • REST API Endpoints (/api/suggest, /api/search)                       │
-└────────────────────────────────────────────────────────────────────────┘
-                                        │
-                                        ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                       WEB VISUALIZATION INTERFACE                      │
-│                           (web/ & vis.js)                              │
-├────────────────────────────────────────────────────────────────────────┤
-│ • Real-time Character Autocomplete & Search Suggestions                │
-│ • Interactive Vis.js Network Graph & Highlighted Paper Cards           │
-└────────────────────────────────────────────────────────────────────────┘
-```
+- **Dual retrieval engine**: SPECTER vector search (CUDA if available) combined with capped 1-hop graph expansion (`retriever.py`).
+- **Interactive web visualizer**: Vis.js network graph with community coloring, citation-scaled node size, and a standalone-HTML CLI mode (`main.py`) that renders identical results without the server.
+- **Autocomplete**: title/author/venue substring matching over a lowercase index built at server startup (`server.py`).
+- **Typed graph edges**: edges are tagged `citation` or `knn`; the retriever states plainly which kind connected a result, and never presents a kNN patch edge as a citation (`retriever.py::_describe_relation`).
+- **Recursive Leiden community hierarchy**: any cluster over 50 members is re-partitioned by inducing a subgraph of just its members and re-running Leiden on that alone, up to depth 6 — because no single global resolution cleanly splits the dominant component (`community_hierarchy.py`).
+- **Local LLM corpus sensemaking**: a bottom-up map-reduce summary of the hierarchy via Ollama (`phi4-mini`), used for whole-corpus "what are the major themes here?" questions and for questions scoped to a live search result set — no external API, no per-call cost (`build_community_summaries.py`, `global_query.py`).
+- **Composite scoring**: blends semantic similarity, log-scaled citation count, and publication recency, min-max normalized within each query's own candidate pool — not globally (`retriever.py::RetrieverConfig`).
+- **Bibliographic coupling index**: symmetric Jaccard reference overlap across non-hub papers, precomputed and persisted, but **not yet wired into ranking**.
 
 ---
 
 ## 📊 Dataset Specifications
 
-- **Total Papers**: 9,207 research papers across 11 AI/CV domains (1899–2026).
-- **Citation Edges**: 68,996 internal citation links (avg degree 7.49).
-- **Connected Components**: 80.1% largest connected component; 16% isolated nodes patched via semantic $k$-NN ($k=5$).
-- **Abstract Coverage**: 80.9% (textbooks and non-abstract items embedded via title alone).
+*(as documented for the shipped corpus — not independently re-derived here)*
+
+- **Total papers**: 9,207 across 11 AI/CV `domain` labels (1899–2026). Note: the "Diffusion Models" label is known to include a number of non-AI (physical-chemistry) papers, misclassified upstream on the substring "diffusion."
+- **Citation edges (measured)**: 68,506 undirected / 68,734 directed in-corpus links (228 mutual pairs), plus 6,977 kNN patch edges — 75,483 total. Mean undirected degree 14.9 over citation edges alone, 16.4 including patches.
+- **Connected components**: 80.1% in the largest connected component; ~16% citation-isolated nodes patched via semantic k-NN (k=5). These patch edges carry `etype="knn"` and are not citations.
+- **Abstract coverage**: 80.9% (items without one are embedded from title alone).
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Deep Learning / NLP**: PyTorch (CUDA), Hugging Face `SentenceTransformer` (`allenai/specter`)
-- **Graph Algorithms**: `python-igraph`, `leidenalg` (Leiden Modularity Community Partitioning)
-- **Math & Vector Operations**: NumPy
-- **Backend Server**: Python HTTP Server (Zero-dependency REST API)
-- **Frontend / Visualization**: Vanilla JavaScript ES6+, Vis.js Network, Glassmorphism Modern CSS
+- **Embeddings**: PyTorch, Hugging Face `sentence-transformers` (`allenai/specter` by default — see the encoder note below)
+- **Graph algorithms**: `python-igraph`, `leidenalg` (`ModularityVertexPartition`, applied recursively)
+- **LLM sensemaking**: [Ollama](https://ollama.com/) running `phi4-mini` locally
+- **Math**: NumPy
+- **Backend**: Python's standard-library `http.server` (`ThreadingHTTPServer`) — no web framework
+- **Frontend**: vanilla JS, Vis.js Network
 
 ---
 
@@ -97,93 +53,79 @@ Traditional vector search RAG systems struggle with academic literature because 
 
 ```
 ConnectedPaper/
-├── artifacts/                  # Precomputed vector embeddings, graph, & database
-│   ├── papers_database.json    # Cleaned metadata for 9,207 papers
-│   ├── specter_embeddings.npy  # 9,207 x 768 float32 SPECTER vectors
-│   ├── emb_ids.json            # Mapping of matrix row indices to Paper IDs
-│   ├── graph.pkl               # Serialized iGraph network topology
-│   ├── communities.json        # Leiden community partition mappings
-│   └── coupling_index.json     # Precomputed Bibliographic Coupling index
-├── web/                        # Web visualization client
-│   ├── index.html              # Modern dark-mode web application shell
-│   ├── index.css               # Design system & Glassmorphism styles
-│   └── app.js                  # Frontend UI, Vis.js graph engine, & API integration
-├── lib/                        # Local vendor libraries (Vis.js, TomSelect)
-├── build_metadata.py           # Layer 1: Data processing & artifact builder
-├── loader.py                   # Centralized artifact verification & memory loader
-├── engine_visualizer.py        # GraphRAGEngine composite search & static HTML builder
-├── server.py                   # High-performance local search & suggestion server
-├── main.py                     # CLI entry point to run queries directly
-└── README.md                   # Repository documentation
+├── loader.py                     # Artifact paths, loading, consistency checks (single source of truth)
+├── build_pipeline/
+│   ├── __init__.py                   # required — makes build_pipeline importable as a package
+│   ├── build_artifacts.py            # Offline: metadata, SPECTER embeddings, coupling index,
+│   │                                  # graph topology, recursive Leiden hierarchy
+│   ├── community_hierarchy.py        # RecursiveCommunityBuilder — imported by build_artifacts.py
+│   └── build_community_summaries.py  # Bottom-up LLM summary per hierarchy node (needs Ollama)
+├── retriever.py                  # GraphRAGRetriever: vector seeds, graph expansion, reranking
+├── global_query.py               # Map-reduce Q&A: whole-corpus and ad-hoc-result-set modes
+├── server.py                     # Threaded HTTP server: search, suggest, global-search, graph-query
+├── main.py                       # CLI entry point + standalone HTML dashboard renderer
+├── verify_encoder.py             # Confirms the configured encoder still matches the index on disk
+├── artifacts/                    # Generated by the build scripts — not checked in
+│   ├── papers_database.json
+│   ├── specter_embeddings.npy
+│   ├── emb_ids.json
+│   ├── graph.pkl                 # undirected, edges tagged etype=citation|knn
+│   ├── citation_digraph.pkl      # directed, citation-only (u -> v means "u cites v")
+│   ├── communities.json          # paperId -> leaf hierarchy node id
+│   ├── coupling_index.json       # built, not yet consumed by ranking
+│   ├── community_hierarchy.json  # node_id -> {level, parent, children, [member_paper_ids]}
+│   └── community_summaries.json  # node_id -> {summary, key_papers, paper_count}
+├── data/
+│   └── papers_dataset_with_graph.json   # raw input to build_pipeline/build_artifacts.py
+├── web/                           # static client served by server.py
+│   ├── index.html
+│   ├── index.css
+│   └── app.js
+└── README.md
 ```
 
 ---
 
-## 🚀 Quickstart Guide
+## 🚀 Clone & Run
 
-### 1. Prerequisites & Environment Setup
-
-Clone the repository and install required packages:
 ```bash
 git clone https://github.com/YourUsername/ConnectedPaper.git
 cd ConnectedPaper
 
-pip install torch sentence-transformers python-igraph leidenalg numpy
-```
+# Python dependencies
+pip install torch sentence-transformers python-igraph leidenalg numpy matplotlib ollama
 
-### 2. Generate Artifacts (Offline Indexing)
+# Ollama (for community summaries / global search / graph-query) — install from ollama.com, then:
+ollama pull phi4-mini
 
-If you wish to rebuild the vector index, graph topology, and Leiden community partitions from raw dataset:
-```bash
-python build_metadata.py
-```
-*Note: This generates all binary and JSON artifacts inside the `artifacts/` folder.*
+# 1. Build artifacts from the raw dataset — run as a module, from the repo root
+python -m build_pipeline.build_artifacts --dataset /path/to/papers_dataset_with_graph.json
 
-### 3. Launch the Web Application
+# 2. Generate LLM community summaries (Ollama must be running) — same reason, same flag
+python -m build_pipeline.build_community_summaries
 
-Start the GraphRAG HTTP search server:
-```bash
+# 3. Launch the search server
 python server.py
 ```
-Open your browser and navigate to:
-```
-http://localhost:8000
-```
 
-### 4. Direct CLI Search (Optional)
+> **Why `-m`, not `python build_pipeline/build_artifacts.py`:** that file does `import loader as L` (root-level) and `from build_pipeline.community_hierarchy import ...` (package-qualified). Both only resolve if the repo root is on `sys.path`, which running the script by its file path does *not* give you — invoking it as a module from the repo root does. See **Known Issues**.
 
-To run a search directly from the command line and generate a standalone HTML graph visualization:
+Then open `http://localhost:8000`.
+
+For a one-off CLI query with a standalone HTML graph instead of the server:
 ```bash
-python main.py
+python main.py "attention is all you need" --top-k 30
 ```
 
 ---
 
-## 🔬 GraphRAG Composite Scoring Algorithm
 
-For any given query $q$, the ranking score $S(p)$ for paper $p$ is calculated as:
+## ⚖️ Scoring (`retriever.py::RetrieverConfig`)
 
-$$\text{Score}(p) = \alpha \cdot \text{Sim}(q, p) + \beta \cdot \frac{\log(1 + \text{Citations}(p))}{10} + \gamma \cdot \max\left(0, 1 - \frac{2026 - \text{Year}(p)}{25}\right)$$
+Each candidate's final score is a weighted blend, min-max normalized **within the current query's candidate pool** (not globally):
 
-Where:
-- $\text{Sim}(q, p)$: Cosine similarity between query SPECTER vector and paper embedding.
-- $\alpha = 0.60$: Semantic similarity weight.
-- $\beta = 0.25$: Citation impact weight.
-- $\gamma = 0.15$: Publication recency weight.
+- Similarity (cosine to query): weight 0.60
+- Citations (log1p-scaled): weight 0.25
+- Recency (linear decay over a 25-year horizon from 2026): weight 0.15
 
----
-
-## 🛣️ Roadmap
-
-- [x] Layer 1: SPECTER Vector Embeddings & iGraph Network Topology
-- [x] Layer 1: Leiden Community Partitioning & Bibliographic Coupling Index
-- [x] Layer 2: GraphRAG Search Engine with 1-Hop Citation Expansion
-- [x] Layer 3: Interactive Vis.js Web Application & Real-Time Autocomplete
-- [ ] Layer 4: LLM Community Summarization & Sensemaking Synthesis
-- [ ] Layer 5: Automated Vector RAG vs GraphRAG Benchmark Suite
-
----
-
-## 📜 License
-
-Distributed under the MIT License. See `LICENSE` for more information.
+Graph expansion is capped per seed (15 neighbors) and per query (400 total candidates), ranked by neighbor query-similarity before the cap is applied.
